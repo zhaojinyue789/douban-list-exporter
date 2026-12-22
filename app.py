@@ -73,7 +73,8 @@ def fetch_list(uid, kind, label):
             title_node = card.select_one("h2 a")
             title = clean(title_node.get_text(" ", strip=True) if title_node else link.get_text(" ", strip=True))
             title = re.sub(r"\s*/\s*", " / ", title)
-            info_node = card.select_one(".pub, .intro")\n            info = clean(info_node.get_text(" ", strip=True) if info_node else "")
+            info_node = card.select_one(".pub, .intro")
+            info = clean(info_node.get_text(" ", strip=True) if info_node else "")
             year_match = re.search(r"(?<!\d)(\d{4})(?!\d)", info)
             directors = ""
             dm = re.search(r"导演[:：]\s*([^/]+)", info)

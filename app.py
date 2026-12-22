@@ -35,13 +35,13 @@ if(!data.items.length)throw new Error('没有读取到影片。请确认 ID 正�
 const cols=['片单','电影名','原名','年份','导演','豆瓣评分','个人评分','标记日期','短评','豆瓣链接'];
 const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
 const rows=[cols.map(esc).join(','),...data.items.map(x=>[x.list,x.title,x.original_title,x.year,x.director,x.rating,x.user_rating,x.date,x.comment,x.url].map(esc).join(','))];
-const blob=new Blob(['\\ufeff'+rows.join('\\r\\n')],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='douban-'+uid+'-movies.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+const blob=new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='douban-'+uid+'-movies.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
 status.textContent='完成：导出 '+data.items.length+' 部影片。';
 }catch(e){status.textContent='提取失败：'+e.message}finally{go.disabled=false}});
 </script></body></html>"""
 
 def clean(s):
-    return re.sub(r"\\s+", " ", s or "").strip()
+    return re.sub(r"\s+", " ", s or "").strip()
 
 def fetch_list(uid, kind, label):
     session = requests.Session()
@@ -72,11 +72,11 @@ def fetch_list(uid, kind, label):
             seen.add(href)
             title_node = card.select_one("h2 a")
             title = clean(title_node.get_text(" ", strip=True) if title_node else link.get_text(" ", strip=True))
-            title = re.sub(r"\\s*/\\s*", " / ", title)
+            title = re.sub(r"\s*/\s*", " / ", title)
             info = clean((card.select_one(".pub").get_text(" ", strip=True) if card.select_one(".pub") else ""))
-            year_match = re.search(r"(?<!\\d)(\\d{4})(?!\\d)", info)
+            year_match = re.search(r"(?<!\d)(\d{4})(?!\d)", info)
             directors = ""
-            dm = re.search(r"导演[:：]\\s*([^/]+)", info)
+            dm = re.search(r"导演[:：]\s*([^/]+)", info)
             if dm: directors = clean(dm.group(1))
             rating_node = card.select_one(".rating_nums")
             user_rating_node = card.select_one(".date")

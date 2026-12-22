@@ -21,13 +21,20 @@ jobs:
             exit 1
           fi
           python - "$BODY" <<'PY'
-          import csv, sys
+          import csv, sys, collections
           raw=open(sys.argv[1],'rb').read()
-          assert raw.startswith(b'\xef\xbb\xbf'), 'Missing UTF-8 BOM'
+          assert raw.startswith(b'\\xef\\xbb\\xbf'), 'Missing UTF-8 BOM'
           rows=list(csv.reader(raw.decode('utf-8-sig').splitlines()))
-          assert rows and rows[0][0]=='片单', 'CSV header mismatch'
+          expected=['片单','电影名','原名','年份','导演','豆瓣评分','个人评分','标记日期','短评','豆瓣链接']
+          assert rows and rows[0]==expected, 'CSV header mismatch'
           assert len(rows)>1, 'CSV contains no movie rows'
+          assert all(len(row)==10 for row in rows[1:]), 'A CSV row has the wrong number of columns'
+          assert all(row[1].strip() for row in rows[1:]), 'A movie title is empty'
+          counts=collections.Counter(row[0] for row in rows[1:])
+          assert counts.get('想看',0)>0 and counts.get('看过',0)>0, 'Both watchlists were not returned'
           print('CSV_ROWS=' + str(len(rows)-1))
+          print('WISH_ROWS=' + str(counts['想看']))
+          print('COLLECT_ROWS=' + str(counts['看过']))
           print('CSV_COLUMNS=' + str(len(rows[0])))
           print('FIRST_MOVIE=' + rows[1][1])
           print('CSV_ENCODING=valid UTF-8 with BOM')

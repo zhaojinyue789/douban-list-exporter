@@ -14,10 +14,12 @@ jobs:
           BASE="https://douban-list-exporter.onrender.com"
           BODY="$(mktemp)"
           STATUS_FILE="$(mktemp)"
-          curl -sS -L --max-time 700 -o "$BODY" -w '%{http_code}' -X POST "$BASE/export" -F 'uid=277783874' -F 'kind=both' > "$STATUS_FILE" &
+          (
+            curl -sS -L --max-time 700 -o "$BODY" -w '%{http_code}' -X POST "$BASE/export" -F 'uid=277783874' -F 'kind=both' > "$STATUS_FILE"
+          ) &
           EXPORT_PID=$!
           HEALTH_CHECKS=0
-          while kill -0 "$EXPORT_PID" 2>/dev/null; do
+          while [ ! -s "$STATUS_FILE" ]; do
             HEALTH="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$BASE/healthz" || true)"
             if [ "$HEALTH" != "200" ]; then
               echo "HEALTH_CHECK_FAILED=$HEALTH"

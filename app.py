@@ -48,7 +48,7 @@ def fetch_list(uid, kind, label):
     session.headers.update({"User-Agent": UA, "Referer": "https://movie.douban.com/"})
     items, seen = [], set()
     for start in range(0, 5000, 15):
-        url = f"https://movie.douban.com/people/{quote(uid)}/{kind}?start={start}&sort=time&rating=all&filter=all&mode=grid"
+        url = f"https://movie.douban.com/people/{quote(uid)}/{kind}?start={start}&sort=time&rating=all&filter=all&mode=list"
         try:
             resp = session.get(url, timeout=20)
         except requests.RequestException as exc:
@@ -59,7 +59,7 @@ def fetch_list(uid, kind, label):
         soup = BeautifulSoup(resp.text, "html.parser")
         if soup.select_one(".captcha, #captcha, .account-form"):
             raise RuntimeError("豆瓣要求验证或登录，当前无法自动读取该片单。")
-        cards = soup.select("li.subject-item")
+        cards = soup.select("li.subject-item, .grid-view li, li.item")
         if not cards:
             if start == 0 and ("登录" in soup.title.get_text() if soup.title else False):
                 raise RuntimeError("该片单需要登录或不是公开片单。")
@@ -73,7 +73,7 @@ def fetch_list(uid, kind, label):
             title_node = card.select_one("h2 a")
             title = clean(title_node.get_text(" ", strip=True) if title_node else link.get_text(" ", strip=True))
             title = re.sub(r"\s*/\s*", " / ", title)
-            info = clean((card.select_one(".pub").get_text(" ", strip=True) if card.select_one(".pub") else ""))
+            info_node = card.select_one(".pub, .intro")\n            info = clean(info_node.get_text(" ", strip=True) if info_node else "")
             year_match = re.search(r"(?<!\d)(\d{4})(?!\d)", info)
             directors = ""
             dm = re.search(r"导演[:：]\s*([^/]+)", info)

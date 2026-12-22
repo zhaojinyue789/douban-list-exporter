@@ -62,7 +62,8 @@ button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;wid
       if(!response.ok) throw new Error(data.error || '服务器返回错误：'+response.status);
       if(!Array.isArray(data.items)||!data.items.length) throw new Error('没有读取到影片，请确认 ID 正确且片单公开。');
       var rows=[headers].concat(data.items.map(function(item){return keys.map(function(key){return item[key] == null ? '' : String(item[key]);});}));
-      downloadToken=data.download_token || '';\n      if(!downloadToken) throw new Error('服务器没有生成下载文件，请重试。');
+      downloadToken=data.download_token || '';
+      if(!downloadToken) throw new Error('服务器没有生成下载文件，请重试。');
       var uid=form.elements.uid.value.trim().replace(/[^A-Za-z0-9_-]/g,'');
       filename='豆瓣-'+uid+'-movies.csv';
       renderPreview(rows);

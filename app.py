@@ -62,7 +62,7 @@ button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;wid
       if(!response.ok) throw new Error(data.error || '服务器返回错误：'+response.status);
       if(!Array.isArray(data.items)||!data.items.length) throw new Error('没有读取到影片，请确认 ID 正确且片单公开。');
       var rows=[headers].concat(data.items.map(function(item){return keys.map(function(key){return item[key] == null ? '' : String(item[key]);});}));
-      csvContent='\uFEFF'+rows.map(function(row){return row.map(csvEscape).join(',');}).join('\r\n');
+      downloadToken=data.download_token || '';\n      if(!downloadToken) throw new Error('服务器没有生成下载文件，请重试。');
       var uid=form.elements.uid.value.trim().replace(/[^A-Za-z0-9_-]/g,'');
       filename='豆瓣-'+uid+'-movies.csv';
       renderPreview(rows);
@@ -85,7 +85,11 @@ button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;wid
     return /[",\r\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
   }
   downloadFile.addEventListener('click',function(){
-    if(!downloadToken) return;\n    status.className='loading';\n    status.textContent='正在交给浏览器下载文件…';\n    window.location.href='/download/'+encodeURIComponent(downloadToken);\n    setTimeout(function(){status.className='done';status.textContent='已向浏览器发起下载：'+filename+'。请查看浏览器下载提示或下载列表。';},1200);
+    if(!downloadToken) return;
+    status.className='loading';
+    status.textContent='正在交给必应浏览器下载文件…';
+    window.location.href='/download/'+encodeURIComponent(downloadToken);
+    setTimeout(function(){status.className='done';status.textContent='已向浏览器发起下载：'+filename+'。请查看浏览器下载提示或下载列表。';},1200);
   });
   viewFile.addEventListener('click',function(){
     if(!previewReady) return;
@@ -227,7 +231,7 @@ def export():
             if now - saved["created"] > 3600:
                 DOWNLOADS.pop(old_token, None)
         safe_uid = re.sub(r"[^A-Za-z0-9_-]", "", uid)
-        DOWNLOADS[token] = {"content": "\\ufeff" + output.getvalue(), "filename": f"douban-{safe_uid}-movies.csv", "created": now}
+        DOWNLOADS[token] = {"content": "\ufeff" + output.getvalue(), "filename": f"douban-{safe_uid}-movies.csv", "created": now}
         return jsonify(items=results, download_token=token)
     except Exception as exc:
         return jsonify(error=str(exc)), 502

@@ -20,12 +20,12 @@ main{max-width:680px;margin:42px auto;padding:24px}h1{font-size:26px;margin:0 0 
 .panel{background:white;border:1px solid #e8e8e2;border-radius:16px;padding:20px;margin-top:22px}
 label{display:block;font-weight:600;margin:0 0 8px}input,select,button{width:100%;font:inherit;border-radius:10px;padding:13px;border:1px solid #d5d5cf;background:#fff}
 input{font-size:18px;min-height:50px;outline-offset:2px}select{margin-top:8px}button{background:#1f6b50;color:white;border:0;font-weight:650;margin-top:16px;min-height:50px}
-button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .75s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}#status{white-space:pre-wrap;margin-top:14px;padding:12px;border-radius:10px;background:#f3f5f2;color:#444;font-size:14px;line-height:1.65;min-height:1.6em}#status.done{background:#eaf5ee;color:#175b37}#status.error{background:#fff0ed;color:#9b2c1f}.hint{font-size:13px;color:#777;margin-top:12px}#viewFile{display:none;width:100%;margin-top:10px;background:#fff;color:#1f6b50;border:1px solid #1f6b50}#preview{display:none;margin-top:16px;max-height:65vh;overflow:auto;border:1px solid #e5e5df;border-radius:10px}#preview table{border-collapse:collapse;width:100%;font-size:13px;background:#fff}#preview th,#preview td{padding:9px 10px;border-bottom:1px solid #eee;text-align:left;white-space:nowrap}#preview th{position:sticky;top:0;background:#f3f5f2}
+button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .75s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}#status{white-space:pre-wrap;margin-top:14px;padding:12px;border-radius:10px;background:#f3f5f2;color:#444;font-size:14px;line-height:1.65;min-height:1.6em}#status.done{background:#eaf5ee;color:#175b37}#status.loading{background:#eaf1ff;color:#174b8a;border-left:4px solid #3478d4}#status.error{background:#fff0ed;color:#9b2c1f}.hint{font-size:13px;color:#777;margin-top:12px}#viewFile{display:none;width:100%;margin-top:10px;background:#fff;color:#1f6b50;border:1px solid #1f6b50}#preview{display:none;margin-top:16px;max-height:65vh;overflow:auto;border:1px solid #e5e5df;border-radius:10px}#preview table{border-collapse:collapse;width:100%;font-size:13px;background:#fff}#preview th,#preview td{padding:9px 10px;border-bottom:1px solid #eee;text-align:left;white-space:nowrap}#preview th{position:sticky;top:0;background:#f3f5f2}
 </style></head><body><main><h1>豆瓣片单导出</h1><p>输入公开的豆瓣用户 ID，提取「想看」或「看过」电影，并导出 CSV、Excel 可打开的表格。</p>
 <div class="panel"><form id="exportForm" method="post" action="/export"><label for="uid">豆瓣用户 ID</label><input id="uid" name="uid" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="例如：你的个人主页数字或字母 ID">
 <label for="kind" style="margin-top:18px">片单类型</label><select id="kind" name="kind"><option value="wish">想看</option><option value="collect">看过</option><option value="both">想看 + 看过</option></select>
 <button id="go" type="submit">提取并导出 CSV</button></form>
-<div id="status" role="status" aria-live="polite"></div><button id="viewFile" type="button">一键查看刚刚导出的片单</button><div id="preview"></div>
+<div id="status" role="status" aria-live="polite"></div><button id="downloadFile" type="button" style="display:none">下载 CSV 文件</button><button id="viewFile" type="button">一键查看刚刚导出的片单</button><div id="preview"></div>
 <div class="hint">仅读取公开片单，不需要提供豆瓣密码。提取完成后才会开始下载；请保持页面打开。</div></div></main>
 <script>
 (function(){
@@ -34,44 +34,63 @@ button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;wid
   var status=document.getElementById('status');
   var viewFile=document.getElementById('viewFile');
   var preview=document.getElementById('preview');
-  var previewReady=false;
-  if(!form || !window.fetch || !window.Blob || !window.URL || !URL.createObjectURL) return;
+  var downloadFile=document.getElementById('downloadFile');
+  var previewReady=false, csvContent='', filename='';
+  var headers=['片单','电影名','原名','年份','导演','豆瓣评分','个人评分','标记日期','短评','豆瓣链接'];
+  var keys=['list','title','original_title','year','director','rating','user_rating','date','comment','url'];
   form.addEventListener('submit', async function(event){
     event.preventDefault();
     if(!form.reportValidity()) return;
     button.disabled=true;
     button.innerHTML='<span class="spinner" aria-hidden="true"></span>正在提取，请稍候…';
-    status.className='';
-    status.textContent='正在连接豆瓣并读取片单。影片较多时可能需要一两分钟，请不要关闭页面。';
+    status.className='loading';
+    status.textContent='正在连接服务，准备读取豆瓣片单…';
+    downloadFile.style.display='none';
+    viewFile.style.display='none';
+    preview.style.display='none';
+    previewReady=false;
+    var seconds=0;
+    var ticker=setInterval(function(){
+      seconds+=1;
+      status.textContent='正在读取豆瓣片单，已等待 '+seconds+' 秒。影片较多时可能需要一两分钟，请保持页面打开。';
+    },1000);
     try{
-      var response=await fetch(form.action,{method:'POST',body:new FormData(form),credentials:'same-origin'});
-      if(!response.ok){
-        var message=await response.text();
-        throw new Error(message || ('服务器返回错误：'+response.status));
-      }
-      var blob=await response.blob();
-      if(!blob.size) throw new Error('服务器返回了空文件，请稍后重试。');
+      var response=await fetch('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid:form.elements.uid.value.trim(),kind:form.elements.kind.value}),credentials:'same-origin'});
+      var data=await response.json().catch(function(){return {};});
+      if(!response.ok) throw new Error(data.error || '服务器返回错误：'+response.status);
+      if(!Array.isArray(data.items)||!data.items.length) throw new Error('没有读取到影片，请确认 ID 正确且片单公开。');
+      var rows=[headers].concat(data.items.map(function(item){return keys.map(function(key){return item[key] == null ? '' : String(item[key]);});}));
+      csvContent='\uFEFF'+rows.map(function(row){return row.map(csvEscape).join(',');}).join('\r\n');
       var uid=form.elements.uid.value.trim().replace(/[^A-Za-z0-9_-]/g,'');
-      var filename='豆瓣-'+uid+'-movies.csv';
-      var objectUrl=URL.createObjectURL(blob);
-      var link=document.createElement('a');
-      link.href=objectUrl; link.download=filename;
-      document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(function(){URL.revokeObjectURL(objectUrl);},60000);
-      status.className='done';
-      status.textContent='✓ 提取完成，文件已开始下载：'+filename+'。你也可以直接点下面的按钮查看片单，无需去文件管理器找。';
-      var csvText=await blob.text();
-      var records=parseCSV(csvText.replace(/^\uFEFF/,''));
-      renderPreview(records);
-      viewFile.style.display='block';
+      filename='豆瓣-'+uid+'-movies.csv';
+      renderPreview(rows);
       previewReady=true;
+      downloadFile.style.display='block';
+      viewFile.style.display='block';
+      status.className='done';
+      status.textContent='✓ 提取完成，共 '+data.items.length+' 部电影。点击「下载 CSV 文件」保存，或直接查看片单。';
     }catch(error){
       status.className='error';
       status.textContent='提取失败：'+(error && error.message ? error.message : '网络连接中断')+'。请检查网络后重试。';
     }finally{
+      clearInterval(ticker);
       button.disabled=false;
       button.textContent='提取并导出 CSV';
     }
+  });
+  function csvEscape(value){
+    var s=String(value == null ? '' : value);
+    return /[",\r\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
+  }
+  downloadFile.addEventListener('click',function(){
+    if(!csvContent) return;
+    var blob=new Blob([csvContent],{type:'text/csv;charset=utf-8'});
+    var objectUrl=URL.createObjectURL(blob);
+    var link=document.createElement('a');
+    link.href=objectUrl; link.download=filename;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(function(){URL.revokeObjectURL(objectUrl);},60000);
+    status.textContent='下载请求已交给浏览器处理：'+filename+'。如果浏览器弹出确认，请选择下载或保存。';
   });
   viewFile.addEventListener('click',function(){
     if(!previewReady) return;
@@ -79,24 +98,7 @@ button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;wid
     viewFile.textContent=preview.style.display==='block'?'收起片单':'一键查看刚刚导出的片单';
     if(preview.style.display==='block') preview.scrollIntoView({behavior:'smooth',block:'start'});
   });
-  function parseCSV(text){
-    var rows=[],row=[],field='',quoted=false;
-    for(var i=0;i<text.length;i++){
-      var ch=text[i];
-      if(quoted){
-        if(ch==='"' && text[i+1]==='"'){field+='"';i++;}
-        else if(ch==='"') quoted=false;
-        else field+=ch;
-      }else if(ch==='"') quoted=true;
-      else if(ch===','){row.push(field);field='';}
-      else if(ch==='\n'){row.push(field);rows.push(row);row=[];field='';}
-      else if(ch!=='\r') field+=ch;
-    }
-    if(field.length||row.length){row.push(field);rows.push(row);}
-    return rows;
-  }
   function renderPreview(rows){
-    if(!rows.length) return;
     var table=document.createElement('table');
     rows.forEach(function(record,index){
       var tr=document.createElement('tr');

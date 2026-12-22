@@ -2,6 +2,7 @@ import csv
 import io
 import json
 import re
+import secrets
 import time
 from urllib.parse import quote
 
@@ -10,6 +11,7 @@ from bs4 import BeautifulSoup
 from flask import Flask, jsonify, request, Response
 
 app = Flask(__name__)
+DOWNLOADS = {}
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
 
 PAGE = """<!doctype html>
@@ -35,7 +37,7 @@ button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;wid
   var viewFile=document.getElementById('viewFile');
   var preview=document.getElementById('preview');
   var downloadFile=document.getElementById('downloadFile');
-  var previewReady=false, csvContent='', filename='';
+  var previewReady=false, downloadToken='', filename='';
   var headers=['片单','电影名','原名','年份','导演','豆瓣评分','个人评分','标记日期','短评','豆瓣链接'];
   var keys=['list','title','original_title','year','director','rating','user_rating','date','comment','url'];
   form.addEventListener('submit', async function(event){
@@ -83,14 +85,7 @@ button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;wid
     return /[",\r\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
   }
   downloadFile.addEventListener('click',function(){
-    if(!csvContent) return;
-    var blob=new Blob([csvContent],{type:'text/csv;charset=utf-8'});
-    var objectUrl=URL.createObjectURL(blob);
-    var link=document.createElement('a');
-    link.href=objectUrl; link.download=filename;
-    document.body.appendChild(link); link.click(); link.remove();
-    setTimeout(function(){URL.revokeObjectURL(objectUrl);},60000);
-    status.textContent='下载请求已交给浏览器处理：'+filename+'。如果浏览器弹出确认，请选择下载或保存。';
+    if(!downloadToken) return;\n    status.className='loading';\n    status.textContent='正在交给浏览器下载文件…';\n    window.location.href='/download/'+encodeURIComponent(downloadToken);\n    setTimeout(function(){status.className='done';status.textContent='已向浏览器发起下载：'+filename+'。请查看浏览器下载提示或下载列表。';},1200);
   });
   viewFile.addEventListener('click',function(){
     if(!previewReady) return;
@@ -195,6 +190,15 @@ def export_csv():
     except Exception as exc:
         return Response("提取失败：" + str(exc), status=502, mimetype="text/plain; charset=utf-8")
 
+@app.get("/download/<token>")
+def download_file(token):
+    saved = DOWNLOADS.get(token)
+    if not saved or time.time() - saved["created"] > 3600:
+        DOWNLOADS.pop(token, None)
+        return Response("下载文件已过期，请重新提取。", status=404, mimetype="text/plain; charset=utf-8")
+    return Response(saved["content"], mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{saved["filename"]}"'})
+
 @app.get("/healthz")
 def health():
     return jsonify(ok=True)
@@ -212,7 +216,19 @@ def export():
         results = []
         if kind in ("wish", "both"): results += fetch_list(uid, "wish", "想看")
         if kind in ("collect", "both"): results += fetch_list(uid, "collect", "看过")
-        return jsonify(items=results)
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(["片单","电影名","原名","年份","导演","豆瓣评分","个人评分","标记日期","短评","豆瓣链接"])
+        for x in results:
+            writer.writerow([x.get(k, "") for k in ("list","title","original_title","year","director","rating","user_rating","date","comment","url")])
+        token = secrets.token_urlsafe(24)
+        now = time.time()
+        for old_token, saved in list(DOWNLOADS.items()):
+            if now - saved["created"] > 3600:
+                DOWNLOADS.pop(old_token, None)
+        safe_uid = re.sub(r"[^A-Za-z0-9_-]", "", uid)
+        DOWNLOADS[token] = {"content": "\\ufeff" + output.getvalue(), "filename": f"douban-{safe_uid}-movies.csv", "created": now}
+        return jsonify(items=results, download_token=token)
     except Exception as exc:
         return jsonify(error=str(exc)), 502
 

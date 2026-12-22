@@ -61,7 +61,7 @@ button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;wid
       status.className='done';
       status.textContent='✓ 提取完成，文件已开始下载：'+filename+'。你也可以直接点下面的按钮查看片单，无需去文件管理器找。';
       var csvText=await blob.text();
-      var records=parseCSV(csvText.replace(/^\\uFEFF/,''));
+      var records=parseCSV(csvText.replace(/^\uFEFF/,''));
       renderPreview(records);
       viewFile.style.display='block';
       previewReady=true;
@@ -70,7 +70,7 @@ button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;wid
       status.textContent='提取失败：'+(error && error.message ? error.message : '网络连接中断')+'。请检查网络后重试。';
     }finally{
       button.disabled=false;
-      button.textContent='再次导出 CSV';
+      button.textContent='提取并导出 CSV';
     }
   });
   viewFile.addEventListener('click',function(){
@@ -89,8 +89,8 @@ button:disabled{opacity:.72;cursor:wait}button .spinner{display:inline-block;wid
         else field+=ch;
       }else if(ch==='"') quoted=true;
       else if(ch===','){row.push(field);field='';}
-      else if(ch==='\\n'){row.push(field);rows.push(row);row=[];field='';}
-      else if(ch!=='\\r') field+=ch;
+      else if(ch==='\n'){row.push(field);rows.push(row);row=[];field='';}
+      else if(ch!=='\r') field+=ch;
     }
     if(field.length||row.length){row.push(field);rows.push(row);}
     return rows;

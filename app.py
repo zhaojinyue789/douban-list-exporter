@@ -103,7 +103,7 @@ def export_csv():
         for x in results:
             writer.writerow([x.get(k, "") for k in ("list","title","original_title","year","director","rating","user_rating","date","comment","url")])
         filename = f"douban-{uid}-movies.csv"
-        return Response("\\ufeff" + output.getvalue(), mimetype="text/csv; charset=utf-8",
+        return Response("\ufeff" + output.getvalue(), mimetype="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{filename}"'})
     except Exception as exc:
         return Response("提取失败：" + str(exc), status=502, mimetype="text/plain; charset=utf-8")

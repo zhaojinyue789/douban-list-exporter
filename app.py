@@ -20,12 +20,51 @@ main{max-width:680px;margin:42px auto;padding:24px}h1{font-size:26px;margin:0 0 
 .panel{background:white;border:1px solid #e8e8e2;border-radius:16px;padding:20px;margin-top:22px}
 label{display:block;font-weight:600;margin:0 0 8px}input,select,button{width:100%;font:inherit;border-radius:10px;padding:13px;border:1px solid #d5d5cf;background:#fff}
 input{font-size:18px;min-height:50px;outline-offset:2px}select{margin-top:8px}button{background:#1f6b50;color:white;border:0;font-weight:650;margin-top:16px;min-height:50px}
-button:disabled{opacity:.55}#status{white-space:pre-wrap;margin-top:14px;color:#444;font-size:14px}.hint{font-size:13px;color:#777;margin-top:12px}
+button:disabled{opacity:.55}#status{white-space:pre-wrap;margin-top:14px;color:#444;font-size:14px;line-height:1.6;min-height:1.6em}.hint{font-size:13px;color:#777;margin-top:12px}
 </style></head><body><main><h1>豆瓣片单导出</h1><p>输入公开的豆瓣用户 ID，提取「想看」或「看过」电影，并导出 CSV、Excel 可打开的表格。</p>
-<div class="panel"><form method="post" action="/export"><label for="uid">豆瓣用户 ID</label><input id="uid" name="uid" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="例如：你的个人主页数字或字母 ID">
+<div class="panel"><form id="exportForm" method="post" action="/export"><label for="uid">豆瓣用户 ID</label><input id="uid" name="uid" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="例如：你的个人主页数字或字母 ID">
 <label for="kind" style="margin-top:18px">片单类型</label><select id="kind" name="kind"><option value="wish">想看</option><option value="collect">看过</option><option value="both">想看 + 看过</option></select>
 <button id="go" type="submit">提取并导出 CSV</button></form>
-<div class="hint">仅读取公开片单，不需要提供豆瓣密码。若豆瓣限制访问，页面会显示原因。</div></div></main>
+<div id="status" role="status" aria-live="polite"></div>
+<div class="hint">仅读取公开片单，不需要提供豆瓣密码。提取完成后才会开始下载；请保持页面打开。</div></div></main>
+<script>
+(function(){
+  var form=document.getElementById('exportForm');
+  var button=document.getElementById('go');
+  var status=document.getElementById('status');
+  if(!form || !window.fetch || !window.Blob || !window.URL || !URL.createObjectURL) return;
+  form.addEventListener('submit', async function(event){
+    event.preventDefault();
+    if(!form.reportValidity()) return;
+    button.disabled=true;
+    button.textContent='正在提取，请稍候…';
+    status.textContent='正在连接豆瓣并读取片单。影片较多时可能需要一两分钟，请不要关闭页面。';
+    try{
+      var response=await fetch(form.action,{method:'POST',body:new FormData(form),credentials:'same-origin'});
+      if(!response.ok){
+        var message=await response.text();
+        throw new Error(message || ('服务器返回错误：'+response.status));
+      }
+      var blob=await response.blob();
+      if(!blob.size) throw new Error('服务器返回了空文件，请稍后重试。');
+      var disposition=response.headers.get('Content-Disposition') || '';
+      var match=disposition.match(/filename="([^"]+)"/i);
+      var filename=match ? match[1] : 'douban-movies.csv';
+      var objectUrl=URL.createObjectURL(blob);
+      var link=document.createElement('a');
+      link.href=objectUrl; link.download=filename;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(function(){URL.revokeObjectURL(objectUrl);},60000);
+      status.textContent='提取完成，文件已交给浏览器下载。若没有自动保存，请检查浏览器下载列表。';
+    }catch(error){
+      status.textContent='提取失败：'+(error && error.message ? error.message : '网络连接中断')+'。请检查网络后重试。';
+    }finally{
+      button.disabled=false;
+      button.textContent='提取并导出 CSV';
+    }
+  });
+})();
+</script>
 </body></html>"""
 
 def clean(s):

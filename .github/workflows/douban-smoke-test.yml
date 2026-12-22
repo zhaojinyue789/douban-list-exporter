@@ -1,0 +1,37 @@
+name: Douban exporter smoke test
+on:
+  push:
+    paths:
+      - ".github/workflows/douban-smoke-test.yml"
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Test live export endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://douban-list-exporter.onrender.com/export"
+          BODY="$(mktemp)"
+          STATUS="$(curl -sS -L --max-time 700 -o "$BODY" -w '%{http_code}' -X POST "$URL" -F 'uid=277783874' -F 'kind=both')"
+          echo "HTTP_STATUS=$STATUS"
+          if [ "$STATUS" != "200" ]; then
+            echo "Response body:"
+            head -c 1200 "$BODY"
+            exit 1
+          fi
+          python - "$BODY" <<'PY'
+          import csv, sys
+          raw=open(sys.argv[1],'rb').read()
+          assert raw.startswith(b'\xef\xbb\xbf'), 'Missing UTF-8 BOM'
+          rows=list(csv.reader(raw.decode('utf-8-sig').splitlines()))
+          assert rows and rows[0][0]=='片单', 'CSV header mismatch'
+          assert len(rows)>1, 'CSV contains no movie rows'
+          print('CSV_ROWS=' + str(len(rows)-1))
+          print('CSV_COLUMNS=' + str(len(rows[0])))
+          print('FIRST_MOVIE=' + rows[1][1])
+          print('CSV_ENCODING=valid UTF-8 with BOM')
+          PY
+          rm -f "$BODY"

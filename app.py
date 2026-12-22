@@ -28,16 +28,16 @@ button:disabled{opacity:.55}#status{white-space:pre-wrap;margin-top:14px;color:#
 <div class="hint">仅读取公开片单，不需要提供豆瓣密码。若豆瓣限制访问，页面会显示原因。</div></div></main>
 <script>
 const input=document.getElementById('uid'), go=document.getElementById('go'), status=document.getElementById('status');
-go.addEventListener('click',async()=>{const uid=input.value.trim();if(!uid){input.focus();status.textContent='请先输入豆瓣用户 ID';return}
-go.disabled=true;status.textContent='正在读取片单，请稍候……';
-try{const r=await fetch('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid,kind:document.getElementById('kind').value})});const data=await r.json();if(!r.ok)throw new Error(data.error||'提取失败');
+go.addEventListener('click',async function(){const uid=input.value.trim();if(!uid){status.textContent='请先输入豆瓣用户 ID';input.focus();return}
+go.disabled=true;go.textContent='正在提取…';status.textContent='已连接，正在读取豆瓣片单。列表较长时可能需要一两分钟，请不要关闭页面。';
+try{const r=await fetch('/api/export',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},cache:'no-store',body:JSON.stringify({uid,kind:document.getElementById('kind').value})});const raw=await r.text();let data;try{data=JSON.parse(raw)}catch(_){throw new Error('服务器返回了非 JSON 内容（HTTP '+r.status+'）。请稍后重试。')}if(!r.ok)throw new Error(data.error||('服务器错误 HTTP '+r.status));
 if(!data.items.length)throw new Error('没有读取到影片。请确认 ID 正确且片单公开，或稍后重试。');
 const cols=['片单','电影名','原名','年份','导演','豆瓣评分','个人评分','标记日期','短评','豆瓣链接'];
 const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
 const rows=[cols.map(esc).join(','),...data.items.map(x=>[x.list,x.title,x.original_title,x.year,x.director,x.rating,x.user_rating,x.date,x.comment,x.url].map(esc).join(','))];
 const blob=new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='douban-'+uid+'-movies.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
 status.textContent='完成：导出 '+data.items.length+' 部影片。';
-}catch(e){status.textContent='提取失败：'+e.message}finally{go.disabled=false}});
+}catch(e){status.textContent='提取失败：'+e.message}finally{go.disabled=false;go.textContent='提取并导出 CSV'}});
 </script></body></html>"""
 
 def clean(s):

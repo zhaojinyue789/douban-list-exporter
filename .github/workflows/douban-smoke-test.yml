@@ -7,16 +7,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Test live export endpoint
+      - name: Test live export and concurrent health checks
         shell: bash
         run: |
           set -euo pipefail
-          URL="https://douban-list-exporter.onrender.com/export"
+          BASE="https://douban-list-exporter.onrender.com"
           BODY="$(mktemp)"
-          STATUS="$(curl -sS -L --max-time 700 -o "$BODY" -w '%{http_code}' -X POST "$URL" -F 'uid=277783874' -F 'kind=both')"
+          STATUS_FILE="$(mktemp)"
+          curl -sS -L --max-time 700 -o "$BODY" -w '%{http_code}' -X POST "$BASE/export" -F 'uid=277783874' -F 'kind=both' > "$STATUS_FILE" &
+          EXPORT_PID=$!
+          HEALTH_CHECKS=0
+          while kill -0 "$EXPORT_PID" 2>/dev/null; do
+            HEALTH="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$BASE/healthz" || true)"
+            if [ "$HEALTH" != "200" ]; then
+              echo "HEALTH_CHECK_FAILED=$HEALTH"
+              kill "$EXPORT_PID" 2>/dev/null || true
+              exit 1
+            fi
+            HEALTH_CHECKS=$((HEALTH_CHECKS+1))
+            sleep 1
+          done
+          wait "$EXPORT_PID"
+          STATUS="$(cat "$STATUS_FILE")"
           echo "HTTP_STATUS=$STATUS"
+          echo "CONCURRENT_HEALTH_CHECKS=$HEALTH_CHECKS"
           if [ "$STATUS" != "200" ]; then
-            echo "Response body:"
             head -c 1200 "$BODY"
             exit 1
           fi
@@ -39,4 +54,4 @@ jobs:
           print('FIRST_MOVIE=' + rows[1][1])
           print('CSV_ENCODING=valid UTF-8 with BOM')
           PY
-          rm -f "$BODY"
+          rm -f "$BODY" "$STATUS_FILE"

@@ -1,8 +1,6 @@
 name: Douban exporter smoke test
 on:
   push:
-    paths:
-      - ".github/workflows/douban-smoke-test.yml"
   workflow_dispatch:
 jobs:
   test:

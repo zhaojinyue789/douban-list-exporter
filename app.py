@@ -22,23 +22,11 @@ label{display:block;font-weight:600;margin:0 0 8px}input,select,button{width:100
 input{font-size:18px;min-height:50px;outline-offset:2px}select{margin-top:8px}button{background:#1f6b50;color:white;border:0;font-weight:650;margin-top:16px;min-height:50px}
 button:disabled{opacity:.55}#status{white-space:pre-wrap;margin-top:14px;color:#444;font-size:14px}.hint{font-size:13px;color:#777;margin-top:12px}
 </style></head><body><main><h1>豆瓣片单导出</h1><p>输入公开的豆瓣用户 ID，提取「想看」或「看过」电影，并导出 CSV、Excel 可打开的表格。</p>
-<div class="panel"><label for="uid">豆瓣用户 ID</label><input id="uid" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例如：你的个人主页数字或字母 ID">
-<label for="kind" style="margin-top:18px">片单类型</label><select id="kind"><option value="wish">想看</option><option value="collect">看过</option><option value="both">想看 + 看过</option></select>
-<button id="go" type="button">提取并导出 CSV</button><div id="status" role="status"></div>
+<div class="panel"><form method="post" action="/export"><label for="uid">豆瓣用户 ID</label><input id="uid" name="uid" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="例如：你的个人主页数字或字母 ID">
+<label for="kind" style="margin-top:18px">片单类型</label><select id="kind" name="kind"><option value="wish">想看</option><option value="collect">看过</option><option value="both">想看 + 看过</option></select>
+<button id="go" type="submit">提取并导出 CSV</button></form>
 <div class="hint">仅读取公开片单，不需要提供豆瓣密码。若豆瓣限制访问，页面会显示原因。</div></div></main>
-<script>
-const input=document.getElementById('uid'), go=document.getElementById('go'), status=document.getElementById('status');
-go.addEventListener('click',async function(){const uid=input.value.trim();if(!uid){status.textContent='请先输入豆瓣用户 ID';input.focus();return}
-go.disabled=true;go.textContent='正在提取…';status.textContent='已连接，正在读取豆瓣片单。列表较长时可能需要一两分钟，请不要关闭页面。';
-try{const r=await fetch('/api/export',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},cache:'no-store',body:JSON.stringify({uid,kind:document.getElementById('kind').value})});const raw=await r.text();let data;try{data=JSON.parse(raw)}catch(_){throw new Error('服务器返回了非 JSON 内容（HTTP '+r.status+'）。请稍后重试。')}if(!r.ok)throw new Error(data.error||('服务器错误 HTTP '+r.status));
-if(!data.items.length)throw new Error('没有读取到影片。请确认 ID 正确且片单公开，或稍后重试。');
-const cols=['片单','电影名','原名','年份','导演','豆瓣评分','个人评分','标记日期','短评','豆瓣链接'];
-const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-const rows=[cols.map(esc).join(','),...data.items.map(x=>[x.list,x.title,x.original_title,x.year,x.director,x.rating,x.user_rating,x.date,x.comment,x.url].map(esc).join(','))];
-const blob=new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='douban-'+uid+'-movies.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
-status.textContent='完成：导出 '+data.items.length+' 部影片。';
-}catch(e){status.textContent='提取失败：'+e.message}finally{go.disabled=false;go.textContent='提取并导出 CSV'}});
-</script></body></html>"""
+</body></html>"""
 
 def clean(s):
     return re.sub(r"\s+", " ", s or "").strip()
@@ -93,6 +81,32 @@ def fetch_list(uid, kind, label):
 @app.get("/")
 def index():
     return Response(PAGE, mimetype="text/html; charset=utf-8")
+
+
+@app.post("/export")
+def export_csv():
+    uid = clean(request.form.get("uid"))
+    kind = request.form.get("kind", "wish")
+    if not uid or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", uid):
+        return Response("用户 ID 格式不正确，请返回上一页重试。", status=400, mimetype="text/plain; charset=utf-8")
+    if kind not in ("wish", "collect", "both"):
+        return Response("片单类型无效，请返回上一页重试。", status=400, mimetype="text/plain; charset=utf-8")
+    try:
+        results = []
+        if kind in ("wish", "both"): results += fetch_list(uid, "wish", "想看")
+        if kind in ("collect", "both"): results += fetch_list(uid, "collect", "看过")
+        if not results:
+            return Response("没有读取到影片。请确认 ID 正确且片单公开。", status=404, mimetype="text/plain; charset=utf-8")
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(["片单","电影名","原名","年份","导演","豆瓣评分","个人评分","标记日期","短评","豆瓣链接"])
+        for x in results:
+            writer.writerow([x.get(k, "") for k in ("list","title","original_title","year","director","rating","user_rating","date","comment","url")])
+        filename = f"douban-{uid}-movies.csv"
+        return Response("\\ufeff" + output.getvalue(), mimetype="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+    except Exception as exc:
+        return Response("提取失败：" + str(exc), status=502, mimetype="text/plain; charset=utf-8")
 
 @app.get("/healthz")
 def health():

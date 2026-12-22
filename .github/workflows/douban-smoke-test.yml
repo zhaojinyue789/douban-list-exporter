@@ -23,7 +23,7 @@ jobs:
           python - "$BODY" <<'PY'
           import csv, sys, collections
           raw=open(sys.argv[1],'rb').read()
-          assert raw.startswith(b'\\xef\\xbb\\xbf'), 'Missing UTF-8 BOM'
+          assert raw.startswith(bytes([239,187,191])), 'Missing UTF-8 BOM'
           rows=list(csv.reader(raw.decode('utf-8-sig').splitlines()))
           expected=['片单','电影名','原名','年份','导演','豆瓣评分','个人评分','标记日期','短评','豆瓣链接']
           assert rows and rows[0]==expected, 'CSV header mismatch'
